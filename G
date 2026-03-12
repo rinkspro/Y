@@ -1,0 +1,177 @@
+-- 🔥 Riney Lock V2 - Blatant Custom by Grok (Stomp Shop Da Strike 2026)
+print("🟢 Riney Lock Cargado! Pachuca OP")
+
+getgenv().RineyConfig = {
+    Silent = true,
+    Camlock = false,
+    Pred = 0.135,           -- BAJADO pa que NO FALLE tiros (ping MX)
+    AirPred = 0.125,
+    NeckOffset = -1.05,
+    FOV = 380,
+    Hit = "Head",
+    CamSmooth = 0.82,
+    Key = Enum.KeyCode.E
+}
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local StarterGui = game:GetService("StarterGui")
+local CoreGui = game:GetService("CoreGui")
+local Replicated = game:GetService("ReplicatedStorage")
+local LP = Players.LocalPlayer
+local Cam = workspace.CurrentCamera
+
+local Target = nil
+local Remote = Replicated:WaitForChild("MAINEVENT", 8) or Replicated:WaitForChild("MainEvent", 5) or Replicated:FindFirstChildWhichIsA("RemoteEvent")
+
+local function Notify(title, txt, dur)
+    StarterGui:SetCore("SendNotification", {Title = title or "RINEY LOCK", Text = txt, Duration = dur or 3})
+end
+
+Notify("RINEY LOCK", "Camlock cargado! Presiona E o botón pa ON", 5)
+
+local function Valid(p)
+    if not p or p == LP or not p.Character then return false end
+    local c = p.Character
+    local h = c:FindFirstChild(getgenv().RineyConfig.Hit) or c:FindFirstChild("UpperTorso")
+    return h and c:FindFirstChild("HumanoidRootPart")
+end
+
+local function Closest()
+    local cl, dist = nil, math.huge
+    local center = Vector2.new(Cam.ViewportSize.X/2, Cam.ViewportSize.Y/2)
+    for _, p in Players:GetPlayers() do
+        if Valid(p) then
+            local part = p.Character:FindFirstChild(getgenv().RineyConfig.Hit) or p.Character.UpperTorso
+            local pos, onScreen = Cam:WorldToScreenPoint(part.Position)
+            if onScreen then
+                local d = (Vector2.new(pos.X, pos.Y) - center).Magnitude
+                if d < dist and d < getgenv().RineyConfig.FOV then
+                    cl, dist = p, d
+                end
+            end
+        end
+    end
+    return cl
+end
+
+local function PredictPos(p)
+    local part = p.Character:FindFirstChild(getgenv().RineyConfig.Hit) or p.Character.UpperTorso
+    local hum = p.Character:FindFirstChildOfClass("Humanoid")
+    local isAir = hum and (hum:GetState() == Enum.HumanoidStateType.Freefall or hum:GetState() == Enum.HumanoidStateType.Jumping)
+    local pred = isAir and getgenv().RineyConfig.AirPred or getgenv().RineyConfig.Pred
+    return part.Position + (part.Velocity * pred) + Vector3.new(0, getgenv().RineyConfig.NeckOffset, 0)
+end
+
+-- FOV CÍRCULO (solo cuando ON)
+local FOVCircle = Drawing.new("Circle")
+FOVCircle.Thickness = 3
+FOVCircle.NumSides = 100
+FOVCircle.Color = Color3.new(1, 0, 0)
+FOVCircle.Filled = false
+FOVCircle.Transparency = 0.7
+FOVCircle.Visible = false
+
+-- CAMLOCK (solo busca y lockea cuando tú lo prendes)
+RunService:BindToRenderStep("RineyCamlock", Enum.RenderPriority.Camera.Value + 1, function()
+    if getgenv().RineyConfig.Camlock then
+        if not Target or not Valid(Target) then Target = Closest() end
+        if Target and Valid(Target) then
+            local pos = PredictPos(Target)
+            local targetCF = CFrame.lookAt(Cam.CFrame.Position, pos)
+            Cam.CFrame = Cam.CFrame:Lerp(targetCF, getgenv().RineyConfig.CamSmooth)
+            FOVCircle.Visible = true
+            FOVCircle.Position = Vector2.new(Cam.ViewportSize.X/2, Cam.ViewportSize.Y/2)
+            FOVCircle.Radius = getgenv().RineyConfig.FOV
+        else
+            FOVCircle.Visible = false
+        end
+    else
+        Target = nil
+        FOVCircle.Visible = false
+    end
+end)
+
+-- SILENT AIM (dispara normal = neck letal, casi 0 misses ahora)
+local function HookTool(tool)
+    if tool:IsA("Tool") then
+        tool.Activated:Connect(function()
+            if getgenv().RineyConfig.Silent and Remote then
+                local t = Closest()
+                if t and Valid(t) then
+                    local pos = PredictPos(t)
+                    Remote:FireServer("MOUSE", pos)
+                    print("🔥 RINEY SILENT NECKSHOT")
+                end
+            end
+        end)
+    end
+end
+
+LP.CharacterAdded:Connect(function(char) char.ChildAdded:Connect(HookTool) end)
+if LP.Character then for _, t in LP.Character:GetChildren() do HookTool(t) end end
+
+-- GUI (1 botón limpio)
+local sg = Instance.new("ScreenGui", CoreGui); sg.ResetOnSpawn = false
+
+local camBtn = Instance.new("TextButton", sg)
+camBtn.Size = UDim2.new(0, 170, 0, 65)
+camBtn.Position = UDim2.new(0, 20, 0, 20)
+camBtn.Text = "CAMLOCK OFF"
+camBtn.BackgroundColor3 = Color3.fromRGB(255, 80, 0)
+camBtn.TextColor3 = Color3.new(1,1,1)
+camBtn.Font = Enum.Font.Arcade
+camBtn.TextSize = 17
+Instance.new("UICorner", camBtn).CornerRadius = UDim.new(0, 12)
+
+camBtn.MouseButton1Click:Connect(function()
+    getgenv().RineyConfig.Camlock = not getgenv().RineyConfig.Camlock
+    camBtn.Text = getgenv().RineyConfig.Camlock and "CAMLOCK ON 🔒" or "CAMLOCK OFF"
+    camBtn.BackgroundColor3 = getgenv().RineyConfig.Camlock and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 80, 0)
+    
+    if getgenv().RineyConfig.Camlock then
+        Notify("RINEY LOCK", "Camlock ACTIVADO - Ahora sí pega tiros 🔥", 3)
+    else
+        Target = nil
+        Notify("RINEY LOCK", "Camlock DESACTIVADO", 2)
+    end
+end)
+
+-- Drag botón
+local dragging, dragInput, dragStart, startPos
+camBtn.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = camBtn.Position
+    end
+end)
+camBtn.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then dragInput = input end
+end)
+UIS.InputChanged:Connect(function(input)
+    if dragging and input == dragInput then
+        local delta = input.Position - dragStart
+        camBtn.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
+
+-- Tecla E toggle
+UIS.InputBegan:Connect(function(i)
+    if i.KeyCode == getgenv().RineyConfig.Key then
+        getgenv().RineyConfig.Camlock = not getgenv().RineyConfig.Camlock
+        camBtn.Text = getgenv().RineyConfig.Camlock and "CAMLOCK ON 🔒" or "CAMLOCK OFF"
+        camBtn.BackgroundColor3 = getgenv().RineyConfig.Camlock and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 80, 0)
+        
+        if getgenv().RineyConfig.Camlock then
+            Notify("RINEY LOCK", "Camlock ACTIVADO por E", 2)
+        else
+            Target = nil
+            Notify("RINEY LOCK", "Camlock DESACTIVADO", 2)
+        end
+    end
+end)
+
+Notify("RINEY LOCK", "¡Listo carnal! Pred bajada pa que pegues todo. Botón o E pa activar", 6)
+print("✅ RINEY LOCK V2 LOADED! Silent neck + Camlock controlado. ¡A romperla!")
